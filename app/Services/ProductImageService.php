@@ -28,17 +28,22 @@ class ProductImageService
 
     public function upload(UploadedFile $file, array $data): ProductImage
     {
+        ini_set('memory_limit', '512M');
+        set_time_limit(120);
         // Generate a unique filename
-        $baseFilename = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $extension = $file->getClientOriginalExtension();
-        $timestamp = time();
         $productId = $data['product_item_id'];
+        $baseFilename = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+        // $extension = $file->getClientOriginalExtension();
+        $extension     = strtolower($file->getClientOriginalExtension());
+        $timestamp = time();
+
 
         // defining paths
         $originalPath = "products/{$productId}/{$timestamp}_{$baseFilename}.{$extension}";
         $thumbnailPath = "products/{$productId}/{$timestamp}_{$baseFilename}_thumb.jpg";
         $mediumPath = "products/{$productId}/{$timestamp}_{$baseFilename}_medium.jpg";
-        $largePath = "products/{$productId}/{$timestamp}_{$baseFilename}_large.jpg";
+        // $largePath = "products/{$productId}/{$timestamp}_{$baseFilename}_large.jpg";
+        $largePath = "products/{$productId}/{$timestamp}_{$baseFilename}_large.webp";
 
         // Store original in S3
         Storage::disk('s3')->put($originalPath, file_get_contents($file), 'public');
@@ -46,21 +51,42 @@ class ProductImageService
         // Optionally generate thumbnails using Intervention Image
 
         $image = $this->manager->read($file);
+        if ($image->width() > 2000 || $image->height() > 2000) {
+            $image->scaleDown(width: 2000);
+        }
+
+        // Encode to a compact JPEG string (~500KB–2MB for 2000px)
+        $baseJpeg = $image->toJpeg(quality: 88)->toString();
+
+        unset($image);
+        gc_collect_cycles();
         // Thumbnail (150x150, crop to square)
-        $thumb = clone $image;
+        // $thumb = clone $image;
+        $thumb = $this->manager->read($baseJpeg);
         $thumb->cover(150, 150);
         Storage::disk('s3')->put($thumbnailPath, (string) $thumb->encode(new JpegEncoder(80)), 'public');
 
+        unset($thumb);
+        gc_collect_cycles();
+
         // Medium (400x400, resize with aspect ratio)
-        $medium = clone $image;
-        $medium->resize(400, 400);
+        // $medium = clone $image;
+        $medium = $this->manager->read($baseJpeg);
+        // $medium->resize(400, 400);
+        $medium->scaleDown(width: 400);
         Storage::disk('s3')->put($mediumPath, (string) $medium->encode(new JpegEncoder(85)), 'public');
 
-        // Large (800x800, resize with aspect ratio)
-        $large = clone $image;
-        $large->resize(800, 800);
-        Storage::disk('s3')->put($largePath, (string) $large->encode(new WebpEncoder(90)), 'public');
+        unset($medium);
+        gc_collect_cycles();
 
+        // Large (800x800, resize with aspect ratio)
+        // $large = clone $image;
+        // $large->resize(800, 800);
+        $large = $this->manager->read($baseJpeg);
+        $large->scaleDown(width: 800);
+        Storage::disk('s3')->put($largePath, (string) $large->encode(new WebpEncoder(90)), 'public');
+        unset($large, $baseJpeg);
+        gc_collect_cycles();
         // For now, we'll just store the original path
 
         $imageData = [

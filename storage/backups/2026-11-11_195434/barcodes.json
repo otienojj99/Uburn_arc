@@ -1,0 +1,18 @@
+[
+    {
+        "id": 1,
+        "barcode": "6161114908973",
+        "product_item_id": 1,
+        "type": "ean13",
+        "format": null,
+        "is_primary": true,
+        "is_active": true,
+        "notes": null,
+        "created_by": 2,
+        "updated_by": 2,
+        "created_at": "2026-03-16 12:47:37",
+        "updated_at": "2026-04-02 17:19:23",
+        "deleted_at": null,
+        "deleted_by": null
+    }
+]

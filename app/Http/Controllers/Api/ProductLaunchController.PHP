@@ -1,5 +1,5 @@
 <?php
-// app/Http/Controllers/Api/ProductLaunchController.php
+
 
 namespace App\Http\Controllers\Api;
 
@@ -14,10 +14,10 @@ class ProductLaunchController extends Controller
     use ApiResponseTrait;
 
     public function __construct(
-         protected ProductLaunchService $launchService
-    ){}
+        protected ProductLaunchService $launchService
+    ) {}
 
-    public function current ()
+    public function current()
     {
         $launch = $this->launchService->getCurrent();
 

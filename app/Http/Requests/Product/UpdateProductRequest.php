@@ -23,7 +23,6 @@ class UpdateProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        // $productId = $this->route('product_item')->id ?? $this->product_item;
         $product = $this->route('product');
         $productId = $product ? $product->id : null;
         return [

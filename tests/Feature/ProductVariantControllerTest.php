@@ -12,6 +12,24 @@ class ProductVariantControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_it_lists_products_via_the_api(): void
+    {
+        ProductItem::create([
+            'sku' => 'SKU-LIST-001',
+            'name' => 'Listed Product',
+            'slug' => 'listed-product',
+            'selling_price' => 100.00,
+        ]);
+
+        $response = $this->getJson('/api/products');
+
+        $response->assertOk()
+            ->assertJsonFragment([
+                'sku' => 'SKU-LIST-001',
+                'name' => 'Listed Product',
+            ]);
+    }
+
     public function test_it_soft_deletes_a_variant_via_the_api(): void
     {
         $user = User::factory()->create([

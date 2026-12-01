@@ -1,9 +1,9 @@
 <?php
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -17,19 +17,42 @@ return Application::configure(basePath: dirname(__DIR__))
         //
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'hide.admin'  => \App\Http\Middleware\HideAdminForbidden::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
         $exceptions->render(function (AuthenticationException $e, Request $request) {
-            return response()->json([
-                'message' => 'Unauthenticated.'
-            ], 401);
+            return response()->json(['message' => 'Unauthenticated.'], 401);
         });
-        $exceptions->render(function (Throwable $e, Request $request) {
+
+        $exceptions->render(function (\Illuminate\Auth\Access\AuthorizationException $e, Request $request) {
             return response()->json([
-                'message' => 'Internal server error.',
-                'error' => $e->getMessage()
-            ], 500);
+                'message' => $e->getMessage() ?: 'Forbidden.',
+            ], 403);
+        });
+
+        $exceptions->render(function (\Illuminate\Database\Eloquent\ModelNotFoundException $e, Request $request) {
+            return response()->json(['message' => 'Resource not found.'], 404);
+        });
+
+        $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $request) {
+            return response()->json([
+                'message' => 'Validation failed.',
+                'errors'  => $e->errors(),
+            ], 422);
+        });
+
+        // Only catch truly unknown exceptions as 500
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if (app()->environment('local')) {
+                return response()->json([
+                    'message' => 'Internal server error.',
+                    'error'   => $e->getMessage(),
+                    'file'    => $e->getFile(),
+                    'line'    => $e->getLine(),
+                ], 500);
+            }
+            return response()->json(['message' => 'Internal server error.'], 500);
         });
     })->create();

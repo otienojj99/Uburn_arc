@@ -3,6 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use Database\Seeders\CategorySeeder;
+use Database\Seeders\HighTopProductSeeder;
+use Database\Seeders\MidTopProductSeeder;
+use Database\Seeders\ProductSeeder;
+use Database\Seeders\RemainingSneakersSeeder;
+use Database\Seeders\SuperAdminSeeder;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -23,16 +29,12 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call([
+            SuperAdminSeeder::class,
             CategorySeeder::class,
-            SupplierSeeder::class,
-            WarehouseSeeder::class,
             ProductSeeder::class,
-            CustomerSeeder::class,
+            HighTopProductSeeder::class,
+            MidTopProductSeeder::class,
+            RemainingSneakersSeeder::class,
         ]);
-
-
-         $this->call([
-        AudienceSeeder::class,
-         ]);
     }
 }

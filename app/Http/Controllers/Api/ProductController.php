@@ -37,7 +37,7 @@ class ProductController extends Controller
             'trashed'
         ]);
 
-        $perPage = $request->input('per_page', 15);
+        $perPage = $request->input('per_page', 25);
 
         $products = $this->productService->getPaginated($filters, $perPage);
 
@@ -157,5 +157,10 @@ class ProductController extends Controller
             new ProductResource($product),
             'Product status toggled successfully.'
         );
+    }
+
+    public function facets()
+    {
+        return $this->successResponse($this->productService->getFacets());
     }
 }

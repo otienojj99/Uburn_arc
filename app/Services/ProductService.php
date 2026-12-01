@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ProductItem;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 class ProductService
 {
@@ -11,7 +12,7 @@ class ProductService
      * Get paginated products with filters.
      */
 
-    public function getPaginated(array $filters = [], int $perPage = 15)
+    public function getPaginated(array $filters = [], int $perPage = 25)
     {
         $query = ProductItem::with([
             'category',
@@ -20,12 +21,14 @@ class ProductService
             'primaryWarehouse',
             'images',
             'variants',
-            'audiences',
         ])
             ->when($filters['search'] ?? null, function ($q, $search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%")
-                    ->orWhere('barcode', 'like', "%{$search}%");
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('name', 'ilike', "%{$search}%")
+                        ->orWhere('sku', 'ilike', "%{$search}%")
+                        ->orWhere('barcode', 'ilike', "%{$search}%")
+                        ->orWhere('short_description', 'ilike', "%{$search}%");
+                });
             })
             ->when($filters['category_id'] ?? null, fn($q, $catId) => $q->where('category_id', $catId))
             ->when($filters['brand_id'] ?? null, fn($q, $brandId) => $q->where('brand_id', $brandId))
@@ -34,15 +37,7 @@ class ProductService
             ->when($filters['max_price'] ?? null, fn($q, $price) => $q->where('selling_price', '<=', $price))
             ->when($filters['low_stock'] ?? false, fn($q) => $q->lowStock())
             ->when($filters['out_of_stock'] ?? false, fn($q) => $q->outOfStock())
-            ->when($filters['trashed'] ?? false, fn($q) => $q->onlyTrashed())
-            ->when(
-                $filters['audience_id'] ?? null,
-                function ($q, $audienceId) {
-                    $q->whereHas('audiences', function ($query) use ($audienceId) {
-                        $query->where('audiences.id', $audienceId);
-                    });
-                }
-            );
+            ->when($filters['trashed'] ?? false, fn($q) => $q->onlyTrashed());
 
         return $query->orderBy('created_at', 'desc')->paginate($perPage);
     }
@@ -53,9 +48,6 @@ class ProductService
 
     public function create(array $data): ProductItem
     {
-        $audienceIds = $data['audience_ids'] ?? [];
-
-        unset($data['audience_ids']);
         // Auto-generate slug if not provided
         if (empty($data['slug'])) {
             $data['slug'] = Str::slug($data['name']);
@@ -71,12 +63,7 @@ class ProductService
         }
 
         $product = ProductItem::create($data);
-
-        if (!empty($audienceIds)) {
-            $product->audiences()->sync($audienceIds);
-        }
-
-        return $product->load('audiences');
+        return $product;
     }
 
     /**
@@ -85,11 +72,6 @@ class ProductService
 
     public function update(ProductItem $product, array $data): ProductItem
     {
-
-
-        $audienceIds = $data['audience_ids'] ?? null;
-
-        unset($data['audience_ids']);
         // Handle slug regeneration only if name changed and slug not provided
 
         if (empty($data['slug']) && isset($data['name']) && $data['name'] != $product->name) {
@@ -103,11 +85,7 @@ class ProductService
         }
         $product->update($data);
 
-        if ($audienceIds !== null) {
-            $product->audiences()->sync($audienceIds);
-        }
-
-        return $product->load('audiences');
+        return $product;
     }
 
     /**
@@ -141,5 +119,45 @@ class ProductService
     {
         $product->is_active = !$product->is_active;
         return $product->save();
+    }
+
+    public function getFacets(): array
+    {
+        $colors = DB::table('product_variants')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->selectRaw("attributes->>'color' as value")
+            ->whereRaw("attributes->>'color' IS NOT NULL")
+            ->whereRaw("attributes->>'color' <> ''")
+            ->distinct()
+            ->orderBy('value')
+            ->pluck('value');
+
+
+        $sizes = DB::table('product_variants')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->selectRaw("attributes->>'size' as value")
+            ->whereRaw("attributes->>'size' IS NOT NULL")
+            ->whereRaw("attributes->>'size' <> ''")
+            ->distinct()
+            ->orderBy('value')
+            ->pluck('value');
+
+        $range = DB::table('product_items')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->selectRaw('MIN(selling_price) as min, MAX(selling_price) as max')
+            ->first();
+
+
+        return [
+            'colors' => $colors,
+            'sizes'  => $sizes,
+            'price_range' => [
+                'min' => (int) ($range->min ?? 0),
+                'max' => (int) ($range->max ?? 0),
+            ]
+        ];
     }
 }

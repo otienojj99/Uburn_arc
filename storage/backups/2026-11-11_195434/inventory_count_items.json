@@ -1,0 +1,42 @@
+[
+    {
+        "id": 1,
+        "inventory_count_id": 1,
+        "product_item_id": 1,
+        "barcode_id": null,
+        "system_quantity": 9,
+        "counted_quantity": 3,
+        "difference": -6,
+        "status": "adjusted",
+        "counted_by": 2,
+        "verified_by": 2,
+        "notes": "New count",
+        "metadata": null,
+        "created_at": "2026-04-10 21:37:46",
+        "updated_at": "2026-04-10 21:39:10",
+        "created_by": null,
+        "updated_by": null,
+        "deleted_by": null,
+        "deleted_at": null
+    },
+    {
+        "id": 3,
+        "inventory_count_id": 2,
+        "product_item_id": 1,
+        "barcode_id": null,
+        "system_quantity": 9,
+        "counted_quantity": 4,
+        "difference": -5,
+        "status": "pending",
+        "counted_by": null,
+        "verified_by": null,
+        "notes": "New product count",
+        "metadata": null,
+        "created_at": "2026-04-14 19:49:52",
+        "updated_at": "2026-04-14 19:49:52",
+        "created_by": null,
+        "updated_by": null,
+        "deleted_by": null,
+        "deleted_at": null
+    }
+]

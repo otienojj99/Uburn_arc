@@ -72,12 +72,12 @@ class ProductResource extends JsonResource
             'views_count'         => $this->views_count,
             'sales_count'         => $this->sales_count,
             'attributes'          => $this->attributes,
-            'audience'              => $this->audience ?? [],
+            // 'audience'              => $this->audience ?? [],
 
             // 👇 NEW: Human-readable labels for UI (e.g. ['Men', 'Women'])
             'audience_labels'       => $this->getAudienceLabels(),
 
-            'variations'          => $this->variations,
+            'variations' => ProductVariantResource::collection($this->whenLoaded('variants')),
             'created_at'          => $this->created_at?->toISOString(),
             'updated_at'          => $this->updated_at?->toISOString(),
             'deleted_at'          => $this->deleted_at?->toISOString(),

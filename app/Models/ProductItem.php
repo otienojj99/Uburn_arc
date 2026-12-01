@@ -61,6 +61,7 @@ class ProductItem extends Model
         'views_count',
         'sales_count',
         'attributes',
+        'audience',
         'variations',
         'created_by',
         'updated_by',
@@ -97,6 +98,7 @@ class ProductItem extends Model
         'sales_count'       => 'integer',
         // 'gallery_images'    => 'array',
         'attributes'        => 'array',
+        'audience'        => 'array',
         'variations'        => 'array',
         'deleted_at'        => 'datetime',
     ];
@@ -164,13 +166,13 @@ class ProductItem extends Model
         return $this->hasMany(Barcode::class);
     }
 
-    public function audiences()
-    {
-        return $this->belongsToMany(
-            Audience::class,
-            'audience_product_item'
-        )->withTimestamps();
-    }
+    // public function audiences()
+    // {
+    //     return $this->belongsToMany(
+    //         Audience::class,
+    //         'audience_product_item'
+    //     )->withTimestamps();
+    // }
 
     /**
      * Get the primary barcode (if the separate barcode field is used).
