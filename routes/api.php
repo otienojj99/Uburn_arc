@@ -32,7 +32,9 @@ use App\Http\Controllers\Api\Admin\DiscountAdminController;
 Route::get('/products/facets', [ProductController::class, 'facets']);
 Route::get('/products', [ProductController::class, 'index']);
 Route::get('/products/{product}', [ProductController::class, 'show']);
-Route::get('/products/{product}/variants', [ProductVariantController::class, 'index']); // public!
+Route::get('/products/{product}/variants', [ProductVariantController::class, 'index']);
+Route::get('/products/{productId}/images', [ProductImageController::class, 'index']);
+Route::get('/product-images/{product_image}', [ProductImageController::class, 'show']);
 
 Route::get('/categories/tree', [CategoryController::class, 'tree']);
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -40,9 +42,6 @@ Route::get('/categories/{category}', [CategoryController::class, 'show']);
 
 Route::get('/brands', [BrandController::class, 'index']);
 Route::get('/brands/{brand}', [BrandController::class, 'show']);
-
-Route::get('/products/{productId}/images', [ProductImageController::class, 'index']);
-Route::get('/product-images/{product_image}', [ProductImageController::class, 'show']);
 
 Route::prefix('collections')->group(function () {
     Route::get('new-arrivals', [ProductCollectionController::class, 'newArrivals']);
@@ -78,117 +77,114 @@ Route::prefix('customers')->group(function () {
 });
 
 // ═══════════════════════════════════════════════════════════
-// ADMIN — everything under the secret prefix
+// ADMIN LOGIN — secret prefix (ONLY this route lives here)
 // ═══════════════════════════════════════════════════════════
 
-Route::middleware(['auth:sanctum', 'role:super_admin,admin1,admin2', 'hide.admin'])
-    ->group(function () {
-        Route::apiResource('users', UserController::class);
-        // ... etc
-    });
 Route::prefix(config('admin.route_prefix'))->group(function () {
-
-    // ─── Public within the prefix: admin login ────────────
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:admin-login');
 
-    Route::middleware('web')->group(function () {
-        Route::post('/passkeys/authentication/options', [PasskeyController::class, 'authenticationOptions'])
-            ->middleware('throttle:admin-login');
-        Route::post('/passkeys/authentication', [PasskeyController::class, 'authenticate'])
-            ->middleware('throttle:admin-login');
+    // Passkey authentication (challenge + verify) — public, before auth
+    Route::post('/passkeys/authentication/options', [PasskeyController::class, 'authenticationOptions'])
+        ->middleware('throttle:admin-login');
+    Route::post('/passkeys/authentication', [PasskeyController::class, 'authenticate'])
+        ->middleware('throttle:admin-login');
+});
+
+// ═══════════════════════════════════════════════════════════
+// AUTHENTICATED — regular /api/* paths, protected by Sanctum token
+// ═══════════════════════════════════════════════════════════
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me',      [AuthController::class, 'me']);
+
+    // Passkey management (register / list / delete)
+    Route::get('/passkeys', [PasskeyController::class, 'index']);
+    Route::post('/passkeys/options', [PasskeyController::class, 'registrationOptions']);
+    Route::post('/passkeys', [PasskeyController::class, 'register']);
+    Route::delete('/passkeys/{id}', [PasskeyController::class, 'destroy']);
+});
+
+// ─── Admin: full CRUD (super_admin + admin1) ─────────────
+Route::middleware(['auth:sanctum', 'role:super_admin,admin1'])->group(function () {
+
+    // Products
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::match(['put', 'patch'], '/products/{product}', [ProductController::class, 'update']);
+    Route::delete('/products/{product}', [ProductController::class, 'destroy']);
+    Route::patch('/products/{product}/toggle-active', [ProductController::class, 'toggleActive']);
+    Route::post('/products/{id}/restore', [ProductController::class, 'restore']);
+
+    // Product images — SAME path as public GET, differentiated by HTTP method
+    Route::post('/products/{productId}/images', [ProductImageController::class, 'store']);
+    Route::delete('/products/{productId}/images/{product_image}', [ProductImageController::class, 'destroy']);
+    Route::patch('/products/{productId}/images/{product_image}/primary', [ProductImageController::class, 'setPrimary']);
+    Route::post('/products/{productId}/images/reorder', [ProductImageController::class, 'reorder']);
+
+    // Product variants (mutations only — index is public above)
+    Route::post('/products/{product}/variants', [ProductVariantController::class, 'store']);
+    Route::put('/products/{product}/variants/{productVariant}', [ProductVariantController::class, 'update']);
+    Route::delete('/products/{product}/variants/{productVariant}', [ProductVariantController::class, 'destroy']);
+    Route::patch('/products/{product}/variants/{productVariant}/toggle-active', [ProductVariantController::class, 'toggleActive']);
+    Route::post('/products/{product}/variants/{productVariant}/restore', [ProductVariantController::class, 'restore']);
+
+    // Categories
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::match(['put', 'patch'], '/categories/{category}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
+    Route::patch('/categories/{category}/toggle-active', [CategoryController::class, 'toggleActive']);
+    Route::post('/categories/{id}/restore', [CategoryController::class, 'restore']);
+
+    // Brands
+    Route::post('/brands', [BrandController::class, 'store']);
+    Route::match(['put', 'patch'], '/brands/{brand}', [BrandController::class, 'update']);
+    Route::delete('/brands/{brand}', [BrandController::class, 'destroy']);
+    Route::patch('/brands/{brand}/toggle-active', [BrandController::class, 'toggleActive']);
+    Route::post('/brands/{id}/restore', [BrandController::class, 'restore']);
+
+    // Suppliers
+    Route::apiResource('suppliers', SupplierController::class);
+    Route::patch('suppliers/{supplier}/toggle-active', [SupplierController::class, 'toggleActive']);
+    Route::patch('suppliers/{supplier}/toggle-preferred', [SupplierController::class, 'togglePreferred']);
+    Route::post('suppliers/{id}/restore', [SupplierController::class, 'restore']);
+
+    // Warehouses
+    Route::apiResource('warehouses', WarehouseController::class);
+    Route::patch('warehouses/{warehouse}/toggle-active', [WarehouseController::class, 'toggleActive']);
+    Route::patch('warehouses/{warehouse}/toggle-primary', [WarehouseController::class, 'togglePrimary']);
+    Route::post('warehouses/{id}/restore', [WarehouseController::class, 'restore']);
+
+    // Discounts
+    Route::apiResource('discounts', DiscountController::class);
+    Route::patch('discounts/{discount}/toggle-active', [DiscountController::class, 'toggleActive']);
+    Route::post('discounts/{id}/restore', [DiscountController::class, 'restore']);
+
+    // Launches (admin)
+    Route::prefix('admin/launches')->group(function () {
+        Route::get('/',              [ProductLaunchAdminController::class, 'index']);
+        Route::post('/',             [ProductLaunchAdminController::class, 'store']);
+        Route::get('/{launch}',      [ProductLaunchAdminController::class, 'show']);
+        Route::put('/{launch}',      [ProductLaunchAdminController::class, 'update']);
+        Route::delete('/{launch}',   [ProductLaunchAdminController::class, 'destroy']);
+        Route::post('/{id}/restore', [ProductLaunchAdminController::class, 'restore']);
+        Route::patch('/{launch}/toggle-active', [ProductLaunchAdminController::class, 'toggleActive']);
     });
 
-    // ─── Authenticated admin routes ───────────────────────
-    Route::middleware(['auth:sanctum', 'role:super_admin,admin1,admin2,admin2'])->group(function () {
-        Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/me',      [AuthController::class, 'me']);
+    Route::apiResource('admin/discounts', DiscountAdminController::class);
+});
 
-        Route::middleware('web')->group(function () {
-            Route::get('/passkeys', [PasskeyController::class, 'index']);
-            Route::post('/passkeys/options', [PasskeyController::class, 'registrationOptions']);
-            Route::post('/passkeys', [PasskeyController::class, 'register']);
-            Route::delete('/passkeys/{id}', [PasskeyController::class, 'destroy']);
-        });
-    });
+// ─── Admin: view-only (super_admin + admin1 + admin2) ───
+Route::middleware(['auth:sanctum', 'role:super_admin,admin1,admin2'])->group(function () {
+    Route::apiResource('users', UserController::class);
+    Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive']);
 
-    // ─── Admin full CRUD (super_admin + admin1) ───────────
-    Route::middleware(['auth:sanctum', 'role:super_admin,admin1'])->group(function () {
+    Route::get('barcodes/lookup', [BarcodeController::class, 'lookup']);
+    Route::post('scan', [BarcodeController::class, 'scan']);
+    Route::apiResource('barcodes', BarcodeController::class);
 
-        // Products
-        Route::post('/products', [ProductController::class, 'store']);
-        Route::match(['put', 'patch'], '/products/{product}', [ProductController::class, 'update']);
-        Route::delete('/products/{product}', [ProductController::class, 'destroy']);
-        Route::patch('/products/{product}/toggle-active', [ProductController::class, 'toggleActive']);
-        Route::post('/products/{id}/restore', [ProductController::class, 'restore']);
-
-        // Categories
-        Route::post('/categories', [CategoryController::class, 'store']);
-        Route::match(['put', 'patch'], '/categories/{category}', [CategoryController::class, 'update']);
-        Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
-        Route::patch('/categories/{category}/toggle-active', [CategoryController::class, 'toggleActive']);
-        Route::post('/categories/{id}/restore', [CategoryController::class, 'restore']);
-
-        // Brands
-        Route::post('/brands', [BrandController::class, 'store']);
-        Route::match(['put', 'patch'], '/brands/{brand}', [BrandController::class, 'update']);
-        Route::delete('/brands/{brand}', [BrandController::class, 'destroy']);
-        Route::patch('/brands/{brand}/toggle-active', [BrandController::class, 'toggleActive']);
-        Route::post('/brands/{id}/restore', [BrandController::class, 'restore']);
-
-        // Images
-        Route::post('/products/{productId}/images', [ProductImageController::class, 'store']);
-        Route::delete('/products/{productId}/images/{product_image}', [ProductImageController::class, 'destroy']);
-        Route::patch('/products/{productId}/images/{product_image}/primary', [ProductImageController::class, 'setPrimary']);
-        Route::post('/products/{productId}/images/reorder', [ProductImageController::class, 'reorder']);
-
-        // Variants (mutations)
-        Route::post('/products/{product}/variants', [ProductVariantController::class, 'store']);
-        Route::put('/products/{product}/variants/{productVariant}', [ProductVariantController::class, 'update']);
-        Route::delete('/products/{product}/variants/{productVariant}', [ProductVariantController::class, 'destroy']);
-        Route::patch('/products/{product}/variants/{productVariant}/toggle-active', [ProductVariantController::class, 'toggleActive']);
-        Route::post('/products/{product}/variants/{productVariant}/restore', [ProductVariantController::class, 'restore']);
-
-        // Suppliers, warehouses, discounts
-        Route::apiResource('suppliers', SupplierController::class);
-        Route::patch('suppliers/{supplier}/toggle-active', [SupplierController::class, 'toggleActive']);
-        Route::patch('suppliers/{supplier}/toggle-preferred', [SupplierController::class, 'togglePreferred']);
-        Route::post('suppliers/{id}/restore', [SupplierController::class, 'restore']);
-
-        Route::apiResource('warehouses', WarehouseController::class);
-        Route::patch('warehouses/{warehouse}/toggle-active', [WarehouseController::class, 'toggleActive']);
-        Route::patch('warehouses/{warehouse}/toggle-primary', [WarehouseController::class, 'togglePrimary']);
-        Route::post('warehouses/{id}/restore', [WarehouseController::class, 'restore']);
-
-        Route::apiResource('discounts', DiscountController::class);
-        Route::patch('discounts/{discount}/toggle-active', [DiscountController::class, 'toggleActive']);
-        Route::post('discounts/{id}/restore', [DiscountController::class, 'restore']);
-
-        Route::prefix('admin/launches')->group(function () {
-            Route::get('/',              [ProductLaunchAdminController::class, 'index']);
-            Route::post('/',             [ProductLaunchAdminController::class, 'store']);
-            Route::get('/{launch}',      [ProductLaunchAdminController::class, 'show']);
-            Route::put('/{launch}',      [ProductLaunchAdminController::class, 'update']);
-            Route::delete('/{launch}',   [ProductLaunchAdminController::class, 'destroy']);
-            Route::post('/{id}/restore', [ProductLaunchAdminController::class, 'restore']);
-            Route::patch('/{launch}/toggle-active', [ProductLaunchAdminController::class, 'toggleActive']);
-        });
-
-        Route::apiResource('admin/discounts', DiscountAdminController::class);
-    });
-
-    // ─── Admin view-only (super_admin, admin1, admin2) ────
-    Route::middleware(['auth:sanctum', 'role:super_admin,admin1,admin2'])->group(function () {
-        Route::apiResource('users', UserController::class);
-        Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive']);
-
-        Route::get('barcodes/lookup', [BarcodeController::class, 'lookup']);
-        Route::post('scan', [BarcodeController::class, 'scan']);
-        Route::apiResource('barcodes', BarcodeController::class);
-
-        Route::apiResource('stock-alerts', StockAlertController::class);
-        Route::apiResource('inventory-counts', InventoryCountController::class);
-        Route::apiResource('inventory-count-items', InventoryCountItemController::class);
-        Route::apiResource('stock-transactions', StockTransactionController::class);
-        Route::apiResource('customers', CustomerController::class);
-    });
+    Route::apiResource('stock-alerts', StockAlertController::class);
+    Route::apiResource('inventory-counts', InventoryCountController::class);
+    Route::apiResource('inventory-count-items', InventoryCountItemController::class);
+    Route::apiResource('stock-transactions', StockTransactionController::class);
+    Route::apiResource('customers', CustomerController::class);
 });
