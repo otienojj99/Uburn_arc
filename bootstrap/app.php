@@ -22,20 +22,21 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
-        $exceptions->render(function (AuthenticationException $e, Request $request) {
+        $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
             return response()->json(['message' => 'Unauthenticated.'], 401);
         });
 
+        // 2. Authorization → 403
         $exceptions->render(function (\Illuminate\Auth\Access\AuthorizationException $e, Request $request) {
-            return response()->json([
-                'message' => $e->getMessage() ?: 'Forbidden.',
-            ], 403);
+            return response()->json(['message' => $e->getMessage() ?: 'Forbidden.'], 403);
         });
 
+        // 3. Model binding failures → 404
         $exceptions->render(function (\Illuminate\Database\Eloquent\ModelNotFoundException $e, Request $request) {
             return response()->json(['message' => 'Resource not found.'], 404);
         });
 
+        // 4. Validation → 422
         $exceptions->render(function (\Illuminate\Validation\ValidationException $e, Request $request) {
             return response()->json([
                 'message' => 'Validation failed.',
@@ -43,7 +44,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ], 422);
         });
 
-        // Only catch truly unknown exceptions as 500
+        // 5. Any other HTTP exception (404 route, 405 method, 429 throttle…) → preserve status
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, Request $request) {
+            return response()->json(
+                ['message' => $e->getMessage() ?: 'Error'],
+                $e->getStatusCode(),
+                $e->getHeaders()
+            );
+        });
+
+        // 6. Genuine 500s only — with detailed info in local
         $exceptions->render(function (\Throwable $e, Request $request) {
             if (app()->environment('local')) {
                 return response()->json([
